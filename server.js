@@ -4,9 +4,10 @@ const { chromium } = require('playwright');
 
 const app = express();
 
-app.use(cors());          // 🔥 IMPORTANT
+app.use(cors());
 app.use(express.json());
-app.use(express.static(__dirname));
+app.use(express.static(__dirname)); // serve screenshots
+
 // ======================
 // TEST API
 // ======================
@@ -17,7 +18,10 @@ app.post('/test', async (req, res) => {
         return res.json({ error: "URL is required" });
     }
 
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({
+        args: ['--no-sandbox', '--disable-setuid-sandbox'] // 🔥 required for Render
+    });
+
     const page = await browser.newPage();
 
     let results = [];
@@ -33,8 +37,6 @@ app.post('/test', async (req, res) => {
         const screenshotPath = `screenshot-${Date.now()}.png`;
         await page.screenshot({ path: screenshotPath });
 
-        console.log("Page loaded");
-
         results.push({
             test: "Page Load",
             status: "Passed",
@@ -44,8 +46,6 @@ app.post('/test', async (req, res) => {
         // ======================
         // BROKEN LINKS
         // ======================
-        console.log("Checking broken links...");
-
         let brokenLinks = [];
 
         const links = await page.$$eval('a', a => a.map(x => x.href));
@@ -70,8 +70,6 @@ app.post('/test', async (req, res) => {
             await newPage.close();
         }
 
-        console.log("Broken links found:", brokenLinks.length);
-
         results.push({
             test: "Broken Links",
             status: brokenLinks.length === 0 ? "Passed" : "Failed",
@@ -82,8 +80,6 @@ app.post('/test', async (req, res) => {
         // ======================
         // BROKEN IMAGES
         // ======================
-        console.log("Checking broken images...");
-
         let brokenImages = [];
 
         const images = await page.$$eval('img', i => i.map(x => x.src));
@@ -108,8 +104,6 @@ app.post('/test', async (req, res) => {
             await imgPage.close();
         }
 
-        console.log("Broken images found:", brokenImages.length);
-
         results.push({
             test: "Broken Images",
             status: brokenImages.length === 0 ? "Passed" : "Failed",
@@ -117,9 +111,6 @@ app.post('/test', async (req, res) => {
             sample: brokenImages.slice(0, 5)
         });
 
-        // ======================
-        // RESPONSE
-        // ======================
         await browser.close();
 
         res.json({
@@ -128,8 +119,6 @@ app.post('/test', async (req, res) => {
         });
 
     } catch (err) {
-        console.log("ERROR:", err.message);
-
         await browser.close();
 
         res.json({
@@ -145,8 +134,17 @@ app.post('/test', async (req, res) => {
 });
 
 // ======================
-// START SERVER
+// ROOT ROUTE (OPTIONAL)
 // ======================
-app.listen(3000, () => {
-    console.log("Server running on http://localhost:3000");
+app.get('/', (req, res) => {
+    res.send("🚀 Website Tester API is running");
+});
+
+// ======================
+// SERVER START (IMPORTANT FOR RENDER)
+// ======================
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
 });
